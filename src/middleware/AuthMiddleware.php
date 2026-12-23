@@ -21,7 +21,7 @@ class AuthMiddleware
     public function handle(): stdClass
     {
         $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? null;
-        if ($authorization === null || !str_starts_with($authorization, 'Bearer')) {
+        if ($authorization === null || !str_starts_with($authorization, 'Bearer ')) {
             throw new RuntimeException("Não Autorizado", 401);
         } else {
 

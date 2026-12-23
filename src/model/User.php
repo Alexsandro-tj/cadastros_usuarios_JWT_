@@ -13,7 +13,7 @@ class User
     {
         $this->conexao = $connection;
     }
-    public function create(string $inputname,string $inputemail, string $inputpasword): int 
+    public function create(string $inputname, string $inputemail, string $inputpasword): int
     {
         $hashedpassword = (password_hash($inputpasword, PASSWORD_DEFAULT));
 
@@ -29,16 +29,23 @@ class User
 
         return (int) $this->conexao->lastInsertId();
     }
-    public function findByEmail(string $email):?array
+    public function findByEmail(string $email): ?array
     {
         $sql = "SELECT id, name, email, password FROM users WHERE email= :email";
         $stmt = $this->conexao->prepare($sql);
         $stmt->bindValue(':email', $email);
         $stmt->execute();
 
-        
-            return $stmt->fetch(PDO::FETCH_ASSOC)?: null;
-       
-    }
 
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+    public function findById(int $user_id): ?array
+    {
+        $sql = "SELECT id, name, email FROM users WHERE id = :user_id";
+        $stmt = $this->conexao->prepare($sql);
+        $stmt->bindValue(':user_id', $user_id);
+        $stmt->execute();
+
+        return $stmt->fetch(PDO::FETCH_ASSOC)?: null;
+    }
 }
