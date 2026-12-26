@@ -5,107 +5,77 @@ use App\config\DataBase;
 use Dotenv\Dotenv;
 use App\Model\User;
 use App\Controller\AuthController;
+use App\ErrorHandler\ErrorHandler;
 use App\middleware\AuthMiddleware;
+use App\middleware\AuthorizationMiddleware;
 use App\services\JwtService;
-
-$dotenv = Dotenv::createImmutable(__DIR__);
-$dotenv->load();
+// INCIALIZAÇÃO DE ARQUIVOS DOTENV
 header('Content-Type: application/json; charset=utf-8');
 
-
+//MAPEAMENTO DE CAMINHO DAS ROTAS E METODO DE REQUSIÇÃO
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $method = $_SERVER['REQUEST_METHOD'];
+//INCIALIZAÇÃO DE DEPENDENCIAS
+$errorHandler = new ErrorHandler;
+function jsonResponse(array $data, int $statusCode = 200): void
+{
+    http_response_code($statusCode);
+    echo json_encode($data);
+}
 
-if ($method === 'GET' && $path === '/profile') {
-    // Validar JWT pelo Middleware
-    // Recuperar o sub
-    // Buscar usuário pelo ID
-    // Retornar os dados em JSON
-    try {
 
-        $connection = DataBase::connect();
-        $userModel = new User($connection);
-        $jwtService = new JwtService;
-        $authMiddleware = new AuthMiddleware($jwtService);
+try {
+    $dotenv = Dotenv::createImmutable(__DIR__);
+    $dotenv->load();
+
+    $connection = DataBase::connect();
+    $userModel = new User($connection);
+    $jwtService = new JwtService;
+    $authMiddleware = new AuthMiddleware($jwtService);
+    $authorizationMiddleware = new AuthorizationMiddleware;
+
+    if ($method === 'GET' && $path === '/profile') {
 
         $payLoad = $authMiddleware->handle();
-        $user = $userModel->findById($payLoad->sub);
-        echo json_encode($user);
-    } catch (PDOException $e) {
-        http_response_code(500);
-        error_log($e->getMessage());
-        echo json_encode([
-            'success' => false,
-            'message' => 'Erro interno banco da dados' . $e->getMessage()
-        ]);
-    } catch (RuntimeException $e) {
-        http_response_code(401);
-        echo json_encode([
-            'success' => false,
-            'message' => $e->getMessage()
-        ]);
-    } catch (Throwable $e) {
-        http_response_code(500);
-        error_log($e->getMessage());
-        echo json_encode([
-            'success' => false,
-            'message' => 'Erro interno no servidor'
-        ]);
-    }
-} elseif ($method === 'POST' && $path === '/login') {
-    try {
-        $connection = DataBase::connect();
-        $userModel = new User($connection);
-        $jwtService = new JwtService;
-        $authMiddleware = new AuthMiddleware($jwtService);
+        $user = $userModel->findById((int)$payLoad->sub);
+        if ($user == null) {
+            throw new RuntimeException("Usuário não existe", 401);
+        }
+        jsonResponse($user);
+    } elseif ($method === 'POST' && $path === '/login') {
 
         $userLogin = new AuthController($userModel, $jwtService);
         $dados = json_decode(file_get_contents('php://input'), true);
         if (!is_array($dados) || empty($dados['email']) || empty($dados['password'])) {
-            http_response_code(400);
-            echo json_encode([
+            jsonResponse([
                 'success' => false,
-                'message' => 'Dados autenticados invalidos!'
-            ]);
+                'message' => 'Dados de autenticação invalidos!'
+            ], 400);
             exit;
-        } else {
-
-            $token = $userLogin->login($dados['email'], $dados['password']);
-            $_SERVER['HTTP_AUTHORIZATION'] = $token;
-            /* 
-            $payLoad = $authMiddleware->handle();
-            $user_id = (int) $userModel->findById($payLoad->sub);
-            echo json_encode($user_id); */
         }
+        $token = $userLogin->login($dados['email'], $dados['password']);
+        jsonResponse([
+            "success" => true,
+            "token" => $token
+        ], 200);
+    } elseif ($method === 'GET' && $path === '/admin/dashboard/pagamentos') {
 
-        http_response_code(200);
-        echo json_encode([
-            'success' => true,
-            'token' => $token
+        $payLoad = $authMiddleware->handle();
+        $user = $userModel->findById((int)$payLoad->sub);
+        if ($user == null) {
+            throw new RuntimeException("Usuário não existe", 401);
+        }
+        $authorizationMiddleware->handle($user, 'admin');
+        jsonResponse([
+            "success" => true,
+            "message" => "Bem-vindo ao dashbord"
         ]);
-    } catch (PDOException $e) {
-        http_response_code(500);
-        error_log($e->getMessage());
-        echo json_encode([
-            'success' => false,
-            'message' => 'Erro interno banco da dados'
-        ]);
-    } catch (RuntimeException $e) {
-        http_response_code(401);
-        echo json_encode([
-            'success' => false,
-            'message' => $e->getMessage()
-        ]);
-    } catch (Throwable $e) {
-        http_response_code(500);
-        error_log($e->getMessage());
-        echo json_encode([
-            'success' => false,
-            'message' => 'Erro interno no servidor'
-        ]);
+    } else {
+        jsonResponse([
+            "success" => false,
+            "message" => "Rota não encontrada."
+        ], 404);
     }
-} else {
-
-    echo "Página não encontrada";
-    http_response_code(404);
+} catch (Throwable $e) {
+    $errorHandler->handle($e);
 }

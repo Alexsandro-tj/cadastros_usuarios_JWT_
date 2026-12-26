@@ -41,7 +41,7 @@ class User
     }
     public function findById(int $user_id): ?array
     {
-        $sql = "SELECT id, name, email FROM users WHERE id = :user_id";
+        $sql = "SELECT id, name, email , role FROM users WHERE id = :user_id";
         $stmt = $this->conexao->prepare($sql);
         $stmt->bindValue(':user_id', $user_id);
         $stmt->execute();
